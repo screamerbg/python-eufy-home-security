@@ -347,3 +347,27 @@ def test_t8425_motion_light_object_renders_the_handlers_recipe(
     assert json.dumps(wire.params) == json.dumps(T8425_LIGHT_BODY)  # member order too
     assert wire.updates == ((1422, T8425_LIGHT_STORED),)
     assert setting.decode(T8425_LIGHT_STORED) == T8425_LIGHT_BODY
+
+
+def test_reported_t8910_settings_match_bundled_model() -> None:
+    expected = _entries("T8910")
+    generated = {key: entry for key, entry in expected.items() if key != "led_on_off"}
+    gen_models.add_reported_settings("T8910", generated, set(generated))
+    assert generated == expected
+
+
+@pytest.mark.parametrize("declared", [True, False])
+def test_reported_settings_reject_conflicts(declared: bool) -> None:
+    generated: dict[str, Any] = {} if declared else {"led_on_off": {}}
+    keys = {"led_on_off"} if declared else set()
+    original = generated.copy()
+    with pytest.raises(gen_models.GeneratorError, match=r"T8910.*led_on_off"):
+        gen_models.add_reported_settings("T8910", generated, keys)
+    assert generated == original
+
+
+def test_reported_settings_leave_other_models_unchanged() -> None:
+    generated = {"example": {"access": "ro"}}
+    original = generated.copy()
+    gen_models.add_reported_settings("T8970", generated, set(generated))
+    assert generated == original

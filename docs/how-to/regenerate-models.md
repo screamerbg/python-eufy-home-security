@@ -252,6 +252,21 @@ Hardware grades (*verified*) are not generated: they live in
 [hardware-verification.md](../reference/hardware-verification.md). Regenerate the
 support matrix afterwards (`scripts/gen_device_matrix.py`).
 
+### Hardware-reported settings
+
+`scripts/data/reported_settings.json` contains supplementary setting
+descriptors for hardware-reported features absent from vendor model data.
+It maps product codes to setting identifiers and their model-schema entries.
+
+The generator adds these descriptors after vendor-derived settings have
+been assembled. A collision with a generated setting or vendor-declared
+property fails generation rather than silently overriding vendor data.
+
+Each addition requires supporting hardware evidence in
+[hardware-verification.md](../reference/hardware-verification.md)
+and focused codec tests. The T8910 status LED (parameter 1607) is the
+first such reported setting.
+
 ## Check
 
 ```

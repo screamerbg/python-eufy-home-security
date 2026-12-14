@@ -102,6 +102,8 @@ DEFAULT_RETIRED = ROOT / "scripts" / "data" / "retired_keys.json"
 # {PN: sorted released keys}: the writes probed on a device holding the stored parameters
 # the write reads (``sweep``); every other write that needs one stays read-only
 DEFAULT_SEEDED_WRITES = ROOT / "scripts" / "data" / "seeded_writes.json"
+# Hardware-reported settings absent from vendor model data.
+DEFAULT_REPORTED_SETTINGS = ROOT / "scripts" / "data" / "reported_settings.json"
 DEFAULT_LABELS = ROOT / ".work" / "tools" / "data" / "app_choice_labels.json"
 DEFAULT_TREES = ROOT / ".work" / "tools" / "data" / "settings_trees.json"
 DEFAULT_TITLES = ROOT / ".work" / "tools" / "data" / "app_setting_titles.json"
@@ -3081,6 +3083,28 @@ def apply_param_values(  # noqa: C901
                     difference.pop("note")
 
 
+def add_reported_settings(
+    product_code: str,
+    settings: dict[str, Any],
+    declared: Collection[str],
+) -> None:
+    """Add hardware-reported settings absent from the vendor model.
+
+    Never replace a generated setting or a vendor-declared property.
+    """
+    reported = _read_json(DEFAULT_REPORTED_SETTINGS).get(product_code, {})
+    if not isinstance(reported, dict):
+        raise GeneratorError(f"{product_code}: invalid reported settings")
+    for key, entry in reported.items():
+        if not IDENTIFIER.fullmatch(key) or not isinstance(entry, dict):
+            raise GeneratorError(f"{product_code}: invalid reported setting {key}")
+        if key in settings or key in declared:
+            raise GeneratorError(
+                f"{product_code}: reported setting {key} conflicts with vendor data"
+            )
+    settings.update(reported)
+
+
 def generate(
     product_code: str,
     cache: Path,
@@ -3261,6 +3285,7 @@ def generate(
         for item in entry.get("contexts", ()):
             for name in item["names"]:
                 _count(counts, f"context:{name}")
+    add_reported_settings(product_code, merged, {p["identifier"] for p in props})
     doc = {
         "schema_version": SCHEMA_VERSION,
         "product_code": product_code,

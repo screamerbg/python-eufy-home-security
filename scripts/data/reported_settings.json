@@ -1,0 +1,31 @@
+{
+ "T8910": {
+  "led_on_off": {
+   "access": "rw",
+   "control": "switch",
+   "kind": "bool",
+   "name": "Status LED",
+   "read": {
+    "map": {
+     "0": false,
+     "1": true
+    },
+    "no_default": true,
+    "param": 1607
+   },
+   "role": "setting",
+   "section": "system",
+   "write": {
+    "cmd": 1607,
+    "params": {
+     "value": "$v:int"
+    },
+    "update": {
+     "cmd": 1607,
+     "needUpdate": true,
+     "paramValue": "$v:str"
+    }
+   }
+  }
+ }
+}

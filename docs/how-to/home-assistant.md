@@ -1523,7 +1523,7 @@ per-mode settings; a paired camera, doorbell or sensor adds 15 per-mode delays a
 | T8030 | 74 | 13 | 61 |
 | T8160 | 104 | 33 | 71 |
 | T8170 | 146 | 41 | 105 |
-| T8910 | 11 | 2 | 9 |
+| T8910 | 12 | 3 | 9 |
 
 Every model's keys, values, units and labels are listed in
 [reference/devices.md](../reference/devices.md#settings).
