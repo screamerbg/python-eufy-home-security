@@ -1913,7 +1913,7 @@ def test_has_battery_follows_the_models_thing_description() -> None:
     assert hub.has_battery(SYNTHETIC.camera_sn) is True
     assert hub.has_battery("T8425P2000000005") is False
     assert hub.has_battery("T8200P2000000006") is False
-    assert hub.has_battery(SENSOR_SN) is True
+    assert hub.has_battery(SENSOR_SN) is False
     assert hub.has_battery(_SIREN_SN) is False
     assert hub.has_battery("T9999P0000000002") is None
     assert hub.has_battery() is False
@@ -8298,6 +8298,42 @@ async def test_motion_test_mode_accepts_fresh_unchanged_report(
     monkeypatch.setattr(hub.session, "async_send_ecb_scalar", leave)
 
     assert await hub.async_set_motion_test_mode(SENSOR_SN, False) is CommandOutcome.APPLIED
+
+
+@pytest.mark.parametrize(
+    ("raw", "volts", "low"),
+    [
+        ("30", 3.0, False),
+        ("32", 3.2, False),
+        ("26", 2.6, True),
+        ("25", None, True),
+    ],
+)
+def test_t8910_battery_voltage_state(raw: str, volts: float | None, low: bool) -> None:
+    sensor = _sub(SENSOR_SN, 10, 35)
+    device = _state_of(
+        {35: {1101: raw, 1601: str(int(low))}},
+        sub_devices=(sensor,),
+    ).devices[35]
+
+    assert device.battery is None
+    assert device.battery_voltage == volts
+    assert device.battery_voltage_raw == int(raw)
+    assert device.low_battery is low
+    assert device.params[1101] == raw
+
+
+def test_t8910_battery_voltage_support_and_logging() -> None:
+    base = _unconnected_station(host=None, local_ip=None, local_port=0)
+    sensor = _sub(SENSOR_SN, 10, 35)
+    hub = Station(base.device, base.session, sub_devices=(sensor,))
+
+    state = hub._state(_dump_of({35: {1101: "32", 1601: "0"}}))
+
+    assert hub.has_battery(SENSOR_SN) is False
+    assert hub.battery_voltage_support(SENSOR_SN).support is Support.REPORTED
+    assert state.devices[35].battery_voltage == 3.2
+    assert hub.session._param(1101, 35).describe("32") == ("battery (battery value) = 32")
 
 
 @pytest.mark.parametrize("enabled", [True, False])

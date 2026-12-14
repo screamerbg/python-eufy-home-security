@@ -1670,6 +1670,9 @@ class Station:
         such a model). A low-battery flag
         (:attr:`SubDeviceState.low_battery`) is separate.
 
+        A parameter with a recorded voltage conversion is not a percentage
+        reading, even where the model declares battery_value (T8910).
+
         None when the model has no settings list or the serial no catalogued model.
         Sync; raises ``UnsupportedError`` as :meth:`settings_for`.
         """
@@ -1679,12 +1682,15 @@ class Station:
             # Lazy: an uncatalogued serial returns None before settings_for can raise.
             yield from self.settings_for(serial)
 
-        return declares_battery(serial, settings())
+        declared = declares_battery(serial, settings())
+        if declared is True:
+            return bool(battery_reads(self._product_code(serial)))
+        return declared
 
     def battery_voltage_support(self, device_sn: str) -> Evidence:
         """How :attr:`SubDeviceState.battery_voltage` of ``device_sn`` is known: the
-        recorded conversion's grade (*reported* for the T8970 siren, from a user's
-        multimeter readings; the eufy app shows no voltage), else ``UNKNOWN`` with the
+        recorded conversion's grade (*reported* for the T8970 siren and T8910 motion
+        sensor, from contributor multimeter readings), else ``UNKNOWN`` with the
         reason (the field stays None), also for a device not paired here. Build a voltage
         sensor only where it is not ``UNKNOWN``. Sync, no I/O.
         """

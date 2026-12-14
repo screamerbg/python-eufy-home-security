@@ -1478,7 +1478,20 @@ A closed session (`async_close`) never reconnects on its own — build a new
     read above the window. A diagnostic sensor (device class voltage, unit V, state class
     measurement) with `battery_voltage_raw` as an attribute, beside `low_battery`, never a
     Battery level sensor; say in its description that the conversion is a user's
-    measurement. Every other model keeps both None.
+    measurement.
+
+    The T8910 motion sensor has a separate reported conversion:
+    raw 1101 multiplied by 0.1 V. Six multimeter observations,
+    including a battery replacement on the same sensor, support
+    this interpretation. Its resolution is 0.1 V, not 0.01 V.
+    The library uses a conservative 2.6-3.4 V window; the actual
+    low-battery threshold and encoding limits remain unmeasured.
+
+    Although the T8910 vendor description declares battery_value,
+    the library excludes its voltage parameter from percentage
+    readings. Its raw value and low-battery flag remain available.
+    Use the existing battery voltage diagnostic entity.
+    Models without a recorded scale keep both voltage fields None.
   - `upgrading` (`SubDeviceState` param 1134; `StationState` 1133, or 1134 on a
     standalone device): True while a firmware update is being installed, the flag the
     eufy app's device card shows as upgrading (*declared*). The `update` entity's
