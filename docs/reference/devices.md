@@ -412,9 +412,9 @@ Settings: rw 43 / ro 84, see [Settings of T8410 Indoor Cam Pan&Tilt 2K](#setting
 |---|---|---|
 | battery | declared | eufy app GET_BATTERY (param 1101) (three live parameter dumps of a T8910 on a T8030 HomeBase 3 fw 3.8.7.4, from a sensor offline for months: the value never changed, so it is not proven to track) |
 | rssi | declared | eufy app GET_SUB1G_RSSI (param 1141), the sensor's only signal parameter (three live parameter dumps of a T8910 on a T8030 HomeBase 3 fw 3.8.7.4, from a sensor offline for months: the value never changed, so it is not proven to track) |
-| pir_event_time | declared | eufy app MOTION_SENSOR_PIR_EVT (param 1605) (epoch ms on the sensor's block only in the same dumps; whether it moves on motion past a working sensor is untested, so it is no last-seen time) |
+| pir_event_time | declared | eufy app MOTION_SENSOR_PIR_EVT (param 1605) (epoch ms on the sensor's block in HomeBase 3 dumps; contributor observed advancing motion timestamps on T8910 fw 2.0.1.1 behind HomeBase 2; not a last-seen time) |
 
-Settings: rw 2 / ro 9, see [Settings of T8910 Motion Sensor](#settings-of-t8910-motion-sensor)
+Settings: rw 3 / ro 9, see [Settings of T8910 Motion Sensor](#settings-of-t8910-motion-sensor)
 
 Kind markers (a block without a known serial): 1601, 1605, 1609
 
@@ -475,6 +475,7 @@ Models whose raw battery value reads as a voltage (`SubDeviceState.battery_volta
 
 | model | param | voltage | window | support | source |
 |---|---|---|---|---|---|
+| T8910 | 1101 | 0 V + 0.1 V per unit | 2.6..3.4 V | reported | six multimeter observations on five T8910 motion sensors fw 2.0.1.1 behind HomeBase 2, including a battery replacement on the same sensor with raw 1101 advancing from 30 to 32 (consistent with 100 mV per raw unit; exact quantisation and low-voltage behaviour are not established; 2.6-3.4 V is a conservative library window) |
 | T8970 | 1101 | 2.56 V + 0.01 V per unit | 2.6..3.4 V | reported | multimeter readings against param 1101 on two T8970 sirens fw 2.0.6.2 behind a HomeBase 2 (T8010) fw 3.4.2.6h with CR123A lithium cells, four points within 8 mV (issue #284) (the eufy app reads 1101 as a raw value and shows no voltage; the window 2.6-3.4 V is the library's) |
 
 ## Station configuration
@@ -14600,7 +14601,7 @@ rw 0 / ro 11
 
 ### Settings of T8910 Motion Sensor
 
-rw 2 / ro 9
+rw 3 / ro 9
 
 | key | kind | values or range | unit | writable | control | labels |
 |---|---|---|---|---|---|---|
@@ -14611,6 +14612,7 @@ rw 2 / ro 9
 | `device_status` | other | - | - | no | - | - |
 | `firmware_main_version` | string | - | - | no | - | - |
 | `is_device_upgrade` | bool | - | - | no | - | - |
+| `led_on_off` | bool | - | - | yes | switch | - |
 | `sensor_is_low_power` | bool | - | - | no | - | - |
 | `sensor_motion_detection_sensitivity_level` | enum | 0, 1, 2, 3, 4 | - | yes | select | 0=1, 1=2, 2=3, 3=4, 4=5 |
 | `sensor_motion_pet_setting` | bool | - | - | yes | switch | - |
