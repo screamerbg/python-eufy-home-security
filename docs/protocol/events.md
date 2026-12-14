@@ -889,3 +889,28 @@ no clip id or path. Counter reporting can vary by model and firmware. HomeBase 2
 counter changes with notifications disabled have been observed. See the
 [hardware-verification matrix](../reference/hardware-verification.md) for
 tested models; do not assume identical reporting on other devices or firmware.
+
+## Motion sensor activity
+
+**[Reported by a contributor: T8910 behind HomeBase 2]**
+
+Parameter 1605 contains the last PIR motion timestamp in epoch
+milliseconds (`SubDeviceState.pir_event_ms`). It advances during
+normal operation, including with notifications and the status LED
+disabled. No walk-test mode is required.
+
+`StationActivity` observes advancing timestamps in the existing
+local station parameter snapshots and emits `MotionActivity` with
+`station_sn`, `device_sn`, `event_time_ms` and `observed_at`.
+
+The event requires no additional station requests or cloud reads.
+First readings, duplicate timestamps, offline devices, unavailable
+values and backward timestamps do not emit activity. Reconnection
+establishes a new baseline from a local report.
+
+This is an observation of the latest reported motion, not an
+unsolicited `SecurityEvent` or an occupancy state. Intermediate
+motion occurrences may be missed between parameter reads.
+Notification settings need not permit a cloud push for the
+timestamp to advance. Other security-mode action combinations
+and station families have not been fully characterised.

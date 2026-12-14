@@ -1819,6 +1819,25 @@ reconnects on its own (a `ConnectionChanged` reports the drop and the return); d
 retry the restart meanwhile. Wire formats:
 [commands.md](../protocol/commands.md#station-actions-verified-t8030-declared-app).
 
+### Motion Activity
+
+Expose a Motion Activity event entity for devices whose
+`station.motion_activity_support(device_sn)` is not UNKNOWN.
+Subscribe to the library's `MotionActivity` event rather than
+tracking raw parameters in the integration.
+
+`event_time_ms` is the reported motion timestamp; `observed_at`
+is the library's observation time. The event is distinct from
+Detection, Detection Activity and Recording Activity.
+
+Motion Activity uses existing station parameter snapshots.
+Reuse the integration's existing activity polling interval;
+do not start an additional polling task. A shorter interval
+can reduce observation latency but increases station traffic.
+
+The event represents the latest observed motion occurrence,
+not continuous occupancy or a complete count of detections.
+
 ### Motion sensor walk-test mode
 
 The T8910 behind a HomeBase 2 supports the app's user test

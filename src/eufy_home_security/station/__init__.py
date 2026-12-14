@@ -246,7 +246,7 @@ from ..p2p.storage_info import (
 )
 from ..recordings import DetectionRecording, DetectionRecordingState, RecordingsPage
 from ..station_config import ModeInfo, StationConfig, build_station_config, stored_device_params
-from .activity import StationActivity
+from .activity import StationActivity, motion_activity_support
 from .alarms import AlarmWaits, StationAlarms
 from .base import _NOT_PAIRED, ParamReport, command_channel, own_channel
 from .chimes import StationChimes
@@ -506,7 +506,7 @@ class SubDeviceState:
     device-list refreshes."""
     pir_event_ms: int | None = None
     """Param 1605 in epoch ms, which the app names ``MOTION_SENSOR_PIR_EVT``: read
-    as the time of the last PIR event (declared, not proven to move on motion). It is
+    as the time of the last PIR event (observed on T8910 behind HomeBase 2). It is
     not a last-seen time. None when absent or outside :data:`EPOCH_MS_RANGE`."""
     online: bool | None = None
     """Whether the station still reaches this device (param 1131). None when the
@@ -1908,7 +1908,8 @@ class Station:
         :class:`~..events.PresetsChanged`, :class:`~..events.ZoomChanged`,
         :class:`~..events.DeviceAlarmChanged`, :class:`~..events.LockStateChanged`,
         :class:`~..events.GarageDoorChanged`,
-        :class:`~..events.DetectedEventsCounted` and :class:`~..events.RecordedEventsCounted`);
+        :class:`~..events.DetectedEventsCounted`, :class:`~..events.RecordedEventsCounted`,
+        :class:`~..events.MotionActivity`);
         returns the unsubscribe callable."""
         unsubscribes = (self.session.subscribe(callback), self._bus.subscribe(callback))
 
@@ -1972,7 +1973,14 @@ class Station:
         state = self.state
         if state is None:
             return
-        self._activity.observe(state)
+        pir_report_times = {
+            channel: stamp
+            for channel in state.devices
+            if self.session.param_origins.get((channel, PARAM_PIR_EVENT_MS))
+            not in (ParamOrigin.CLOUD, ParamOrigin.LOCAL_WRITE)
+            and (stamp := self.session.param_time((channel, PARAM_PIR_EVENT_MS))) is not None
+        }
+        self._activity.observe(state, pir_report_times=pir_report_times)
         if state == self._emitted_state:
             return
         self._emitted_state = state
@@ -3538,6 +3546,14 @@ class Station:
         :class:`~..exceptions.DeviceTimeoutError` when no result comes back.
         """
         await self._quick_response.async_play(device_sn, voice_id)
+
+    def motion_activity_support(self, device_sn: str) -> Evidence:
+        """Support for local motion timestamp observations. Sync, no I/O."""
+        if not self._is_paired(device_sn) or device_sn == self.serial:
+            return Evidence(Support.UNKNOWN, _NOT_PAIRED)
+        return motion_activity_support(
+            self._product_code(device_sn), self._connect_type_of(device_sn)
+        )
 
     def motion_test_mode_support(self, device_sn: str) -> Evidence:
         """Support for the motion sensor's alarm-affecting walk-test mode. Sync, no I/O."""
