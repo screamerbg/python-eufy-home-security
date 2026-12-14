@@ -1819,6 +1819,28 @@ reconnects on its own (a `ConnectionChanged` reports the drop and the return); d
 retry the restart meanwhile. Wire formats:
 [commands.md](../protocol/commands.md#station-actions-verified-t8030-declared-app).
 
+### Motion sensor walk-test mode
+
+The T8910 behind a HomeBase 2 supports the app's user test
+mode, reported by a contributor on real hardware.
+
+- `station.motion_test_mode_support(device_sn)` describes support.
+- `station.motion_test_mode(device_sn)` returns the last reported
+  state, or None before a usable notification.
+- `await station.async_set_motion_test_mode(device_sn, True)`
+  enters test mode.
+- `await station.async_set_motion_test_mode(device_sn, False)`
+  exits test mode.
+
+These are alarm-affecting actions. Entry requires a fresh
+disarmed-mode read. Exit is permitted in other guard modes.
+Both require a fresh matching 1612 work-mode report.
+
+Consumers must require explicit user intent, warn about the
+effect on alarm protection and provide an exit action.
+Do not enable test mode automatically or substitute it for
+normal motion event delivery. Cached state is not a live query.
+
 ### Device sirens and the camera switch
 
 A device's own siren or light (the eufy app's alarm button, live view and device

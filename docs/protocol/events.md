@@ -443,6 +443,12 @@ battery warning) moves at once:
 | `{"cmd": 1550, "payload": {"status": s}}` (an entry sensor's door: 1 open, 0 closed) | 1550 := `s` |
 | `{"cmd": t, "payload": {"type": "updateCameraInfo", "value": v}}` | `t` := `v` |
 
+A T8910 behind a HomeBase 2 also reports its walk-test mode
+as `{"cmd": 1612, "payload": {"workmode": s}}`, where `s`
+is 1 for enabled and 0 for disabled **[reported by a contributor]**.
+The frame subheader identifies the sensor channel. Other
+work-mode values are not interpreted.
+
 What the library does with them:
 
 - The session takes them under any encryption, like the other state frames, and files
@@ -473,7 +479,7 @@ What the library does with them:
 | frame | meaning |
 |---|---|
 | `0x044F` without a request | parameter-change push: a full or partial dump, to diff against state **[verified]**. The library emits `ParamChanged` per frame and one `StationStateChanged` once the dump completes, if the state changed ([commands.md](commands.md)) |
-| `0x0547` cmd 1829 / 1550 / `updateCameraInfo` | parameter notifies: single values between dumps ([Parameter notifies](#parameter-notifies)) |
+| `0x0547` cmd 1829 / 1550 / 1612 / `updateCameraInfo` | parameter notifies: single values between dumps ([Parameter notifies](#parameter-notifies)) |
 | `0x048C` (1164) | the alarm delay ([Alarm delay](#alarm-delay)) |
 | `0x051A` | "new rows in the event database". Pull with a 1306 query. |
 | `0x047F` | guard mode in force after any change (see below) |

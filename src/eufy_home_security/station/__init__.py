@@ -218,6 +218,7 @@ from ..p2p.messages import (
     record_id_day,
 )
 from ..p2p.mode_actions import MODE_TABLE_PARAMS, ModeTable, ModeTableField
+from ..p2p.param_notify import CMD_MOTION_SENSOR_WORK_MODE
 from ..p2p.params import (
     ACTIVE_MODE_PARAM,
     GUARD_MODE_PARAM,
@@ -1180,6 +1181,11 @@ def _cloud_value(
     return _CloudValue(value, updated_at, now)
 
 
+CMD_MOTION_SENSOR_ENTER_TEST_MODE: Final = 1613
+CMD_MOTION_SENSOR_EXIT_TEST_MODE: Final = 1610
+MOTION_TEST_EXIT_VALUE: Final = 0x30303000
+
+
 class Station:
     """A HomeBase and its paired devices, reached over local P2P."""
 
@@ -1259,6 +1265,7 @@ class Station:
         self._rtc_image_calls: dict[int, asyncio.Event] = {}
         """Per channel, the live call a live image opened for itself while it runs, set
         when it ends (:meth:`_rtc_live_image`)."""
+        self._motion_test_lock = asyncio.Lock()
         self._merge_locks: dict[tuple[int, int], asyncio.Lock] = {}
         """Per (channel, parameter), held by a setting write from its fresh read until
         its reply (:meth:`_merging`)."""
@@ -3531,6 +3538,153 @@ class Station:
         :class:`~..exceptions.DeviceTimeoutError` when no result comes back.
         """
         await self._quick_response.async_play(device_sn, voice_id)
+
+    def motion_test_mode_support(self, device_sn: str) -> Evidence:
+        """Support for the motion sensor's alarm-affecting walk-test mode. Sync, no I/O."""
+        if not self._is_paired(device_sn):
+            return Evidence(Support.UNKNOWN, _NOT_PAIRED)
+        if (
+            self._product_code(device_sn) != "T8910"
+            or self._connect_type_of(device_sn) is not ConnectType.HB2
+        ):
+            return Evidence(
+                Support.UNKNOWN,
+                "walk-test commands are recorded only for T8910 behind HomeBase 2",
+            )
+        reason = self._over_webrtc(device_sn, "sends walk-test commands to")
+        if reason is not None:
+            return Evidence(Support.UNKNOWN, reason)
+        try:
+            self.channel_for(device_sn)
+        except UnsupportedError:
+            return Evidence(Support.UNKNOWN, "no channel reported for the sensor")
+        return Evidence(
+            Support.DECLARED,
+            "eufy app walk-test actions; contributor confirmed both commands "
+            "and work-mode notifications on T8910 behind HomeBase 2",
+            "alarm-affecting: enter only while disarmed; exit after testing",
+        )
+
+    def motion_test_mode(self, device_sn: str) -> bool | None:
+        """Last reported walk-test state, or None before a usable report.
+
+        This is cached notification state, not a live query or a guarantee that
+        the state has not changed since the last report.
+        """
+        if self.motion_test_mode_support(device_sn).support is Support.UNKNOWN:
+            return None
+        key = (self.channel_for(device_sn), CMD_MOTION_SENSOR_WORK_MODE)
+        if self.session.param_origins.get(key) is not ParamOrigin.NOTIFY:
+            return None
+        value = self.session.params.get(key)
+        return value == "1" if value in ("0", "1") else None
+
+    async def async_set_motion_test_mode(
+        self,
+        device_sn: str,
+        enabled: bool,
+        *,
+        timeout: float = 15.0,
+    ) -> CommandOutcome:
+        """Enter or exit a motion sensor's walk-test mode. Alarm-affecting.
+
+        Enter uses 1613 with the sensor channel in the payload. Exit uses
+        ECB scalar 1610 with the captured value 0x30303000. Both require
+        a fresh 1612 notification on the addressed channel.
+
+        Entry requires a fresh disarmed-mode read. Exit remains available
+        in other guard modes. A successful entry leaves test mode enabled;
+        callers must exit after testing, including after an unconfirmed entry.
+        """
+        if not isinstance(enabled, bool):
+            raise ValueError("enabled must be a bool")
+        if not 0 < timeout < float("inf"):
+            raise ValueError("timeout must be finite and positive")
+        evidence = self.motion_test_mode_support(device_sn)
+        if evidence.support is Support.UNKNOWN:
+            raise UnsupportedError(evidence.source)
+
+        async with self._motion_test_lock:
+            channel = self.channel_for(device_sn)
+            disarmed = (GuardMode.OFF, GuardMode.DISARMED)
+            if enabled:
+                dump = await self.session.async_get_params(expect_channels=(channel,))
+                if dump.guard_mode not in disarmed or dump.active_mode not in disarmed:
+                    raise UnsupportedError("walk-test entry requires a disarmed station")
+
+            key = (channel, CMD_MOTION_SENSOR_WORK_MODE)
+            expected = "1" if enabled else "0"
+            command = (
+                CMD_MOTION_SENSOR_ENTER_TEST_MODE if enabled else CMD_MOTION_SENSOR_EXIT_TEST_MODE
+            )
+            confirmed: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+            before: float | None = None
+            accepting_reports = False
+
+            def reported() -> None:
+                stamp = self.session.param_time(key)
+                if (
+                    accepting_reports
+                    and not confirmed.done()
+                    and stamp is not None
+                    and (before is None or stamp > before)
+                    and self.session.param_origins.get(key) is ParamOrigin.NOTIFY
+                    and self.session.params.get(key) == expected
+                ):
+                    confirmed.set_result(None)
+
+            def begin_report() -> None:
+                nonlocal before, accepting_reports
+                if enabled and (
+                    self.session.guard_mode not in disarmed
+                    or self.session.active_mode not in disarmed
+                ):
+                    raise UnsupportedError("walk-test entry requires a disarmed station")
+                before = self.session.param_time(key)
+                accepting_reports = True
+
+            def begin() -> asyncio.Future[None]:
+                begin_report()
+                return confirmed
+
+            unsubscribe = self.session.add_dump_listener(reported)
+            try:
+                if enabled:
+                    await self.session.async_send_command(
+                        command,
+                        channel=channel,
+                        value3=command,
+                        payload={"channel": channel},
+                        timeout=timeout,
+                        confirm=begin,
+                    )
+                else:
+                    await self.session.async_send_ecb_scalar(
+                        command,
+                        MOTION_TEST_EXIT_VALUE,
+                        channel=channel,
+                        timeout=timeout,
+                        before_send=begin_report,
+                    )
+                try:
+                    await asyncio.wait_for(confirmed, timeout=timeout)
+                except TimeoutError as err:
+                    raise CommandNotAppliedError(
+                        command,
+                        "no fresh walk-test mode confirmation",
+                        device_sn=device_sn,
+                    ) from err
+                if self.motion_test_mode(device_sn) is not enabled:
+                    raise CommandNotAppliedError(
+                        command,
+                        "walk-test mode no longer matches the requested state",
+                        device_sn=device_sn,
+                    )
+                return CommandOutcome.APPLIED
+            finally:
+                unsubscribe()
+                if not confirmed.done():
+                    confirmed.cancel()
 
     def config_support(self, feature: StationFeature) -> Evidence:
         """How well the station configuration ``feature`` is supported on this station:
